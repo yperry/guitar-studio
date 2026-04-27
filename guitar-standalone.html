@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Guitar Learning Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50">
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo, useCallback } = React;
+
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const NOTES_FLAT=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const SOLFEGE=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+const SOLFEGE_FLAT=['Do','Reb','Re','Mib','Mi','Fa','Solb','Sol','Lab','La','Sib','Si'];
+const TUNING=[4,9,2,7,11,4];
+const STR_NAMES=['E','A','D','G','B','e'];
+const FRETS=22;
+const DOTS=[3,5,7,9,15,17,19,21];
+const DDOTS=[12];
+const M=-99;
+
+const SCALE_FORMULAS={'Major':[0,2,4,5,7,9,11],'Natural Minor':[0,2,3,5,7,8,10],'Pentatonic Major':[0,2,4,7,9],'Pentatonic Minor':[0,3,5,7,10],'Blues':[0,3,5,6,7,10]};
+const SCALE_DEGREES={'Major':['1','2','3','4','5','6','7'],'Natural Minor':['1','2','b3','4','5','b6','b7'],'Pentatonic Major':['1','2','3','5','6'],'Pentatonic Minor':['1','b3','4','5','b7'],'Blues':['1','b3','4','b5','5','b7']};
+const CHORD_INTERVALS={'Major':[0,4,7],'Minor':[0,3,7],'7':[0,4,7,10],'Maj7':[0,4,7,11],'Min7':[0,3,7,10],'Sus2':[0,2,7],'Sus4':[0,5,7],'Dim':[0,3,6],'Aug':[0,4,8],'9':[0,4,7,10,14],'add9':[0,4,7,14]};
+const CHORD_SHAPES={
+  'Major':[{name:'E barre',rs:0,p:[0,2,2,1,0,0]},{name:'A barre',rs:1,p:[M,0,2,2,2,0]},{name:'D shape',rs:2,p:[M,M,0,2,3,2]},{name:'C shape',rs:1,p:[M,0,-1,-3,-2,-3]},{name:'G shape',rs:0,p:[0,-1,-3,-3,-3,0]},{name:'Triad (D-G-B)',rs:2,p:[M,M,0,-1,-2,M]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,0,-2]},{name:'E bass partial',rs:0,p:[0,2,2,1,M,M]}],
+  'Minor':[{name:'Em barre',rs:0,p:[0,2,2,0,0,0]},{name:'Am barre',rs:1,p:[M,0,2,2,1,0]},{name:'Dm shape',rs:2,p:[M,M,0,2,3,1]},{name:'Gm shape',rs:0,p:[0,-2,-3,-3,0,0]},{name:'Cm shape',rs:1,p:[M,0,-1,-3,-3,-3]},{name:'Triad (D-G-B)',rs:2,p:[M,M,0,-2,-2,M]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,-1,-2]},{name:'Em bass partial',rs:0,p:[0,2,2,0,M,M]}],
+  '7':[{name:'E7 barre',rs:0,p:[0,2,0,1,0,0]},{name:'A7 barre',rs:1,p:[M,0,2,0,2,0]},{name:'D7 shape',rs:2,p:[M,M,0,2,1,2]},{name:'C7 shape',rs:1,p:[M,0,-1,-3,-2,-4]},{name:'E7 partial',rs:0,p:[M,M,0,1,0,0]},{name:'A7 partial',rs:1,p:[M,0,2,0,2,M]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,0,-1]}],
+  'Maj7':[{name:'E maj7 barre',rs:0,p:[0,2,1,1,0,0]},{name:'A maj7 barre',rs:1,p:[M,0,2,1,2,0]},{name:'D maj7 shape',rs:2,p:[M,M,0,2,2,2]},{name:'C maj7 shape',rs:1,p:[M,0,-1,-3,-1,-3]},{name:'E maj7 partial',rs:0,p:[M,M,1,1,0,0]},{name:'A maj7 partial',rs:1,p:[M,0,2,1,2,M]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,0,-1]}],
+  'Min7':[{name:'Em7 barre',rs:0,p:[0,2,0,0,0,0]},{name:'Am7 barre',rs:1,p:[M,0,2,0,1,0]},{name:'Dm7 shape',rs:2,p:[M,M,0,2,1,1]},{name:'Em7 partial',rs:0,p:[M,M,0,0,0,0]},{name:'Am7 partial',rs:1,p:[M,0,2,0,1,M]},{name:'Gm7 shape',rs:0,p:[0,-2,-3,-3,0,-1]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,-1,-1]}],
+  'Sus2':[{name:'E sus2 barre',rs:0,p:[0,2,2,M,0,0]},{name:'A sus2 barre',rs:1,p:[M,0,2,2,0,0]},{name:'D sus2 shape',rs:2,p:[M,M,0,2,3,0]},{name:'E sus2 partial',rs:0,p:[M,M,2,M,0,0]},{name:'A sus2 full',rs:1,p:[M,0,2,2,0,M]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,-2,-2]}],
+  'Sus4':[{name:'E sus4 barre',rs:0,p:[0,2,2,2,0,0]},{name:'A sus4 barre',rs:1,p:[M,0,2,2,3,0]},{name:'D sus4 shape',rs:2,p:[M,M,0,2,3,3]},{name:'E sus4 partial',rs:0,p:[M,M,2,2,0,0]},{name:'A sus4 full',rs:1,p:[M,0,2,2,3,M]},{name:'Triad (G-B-e)',rs:3,p:[M,M,M,0,1,-2]}],
+  'Dim':[{name:'A dim barre',rs:1,p:[M,0,1,2,1,M]},{name:'D dim shape',rs:2,p:[M,M,0,1,0,1]},{name:'E dim shape',rs:0,p:[M,M,1,2,1,2]},{name:'Dim triad low',rs:0,p:[0,1,2,M,M,M]},{name:'Dim (G-B-e)',rs:3,p:[M,M,M,0,-1,1]},{name:'Dim (D-G-B)',rs:2,p:[M,M,0,-1,1,M]}],
+  'Aug':[{name:'E aug shape',rs:0,p:[M,M,2,1,1,0]},{name:'A aug barre',rs:1,p:[M,0,3,2,2,M]},{name:'G aug shape',rs:0,p:[0,M,2,1,1,0]},{name:'Aug (G-B-e)',rs:3,p:[M,M,M,0,0,1]},{name:'Aug (D-G-B)',rs:2,p:[M,M,0,1,1,M]},{name:'Aug spread',rs:1,p:[M,0,M,2,2,1]}],
+  '9':[{name:'E9 shape',rs:0,p:[0,2,0,1,0,2]},{name:'A9 shape',rs:1,p:[M,0,2,1,2,2]},{name:'E9 partial',rs:0,p:[M,M,0,1,0,2]},{name:'A9 partial',rs:1,p:[M,0,2,1,M,M]},{name:'D9 shape',rs:2,p:[M,M,0,2,1,0]},{name:'9th top',rs:3,p:[M,M,M,0,0,0]}],
+  'add9':[{name:'E add9 shape',rs:0,p:[0,2,2,1,0,2]},{name:'A add9 shape',rs:1,p:[M,0,2,2,2,2]},{name:'Cadd9 shape',rs:1,p:[M,0,-1,-3,0,-3]},{name:'add9 partial',rs:0,p:[M,M,2,1,0,2]},{name:'D add9 shape',rs:2,p:[M,M,0,2,3,0]},{name:'add9 (G-B-e)',rs:3,p:[M,M,M,0,0,0]}],
+};
+const PROG_TEMPLATES=[{name:'I - IV - V - I',nums:[0,3,4,0]},{name:'I - V - vi - IV',nums:[0,4,5,3]},{name:'ii - V - I',nums:[1,4,0]},{name:'I - vi - IV - V',nums:[0,5,3,4]},{name:'I - IV - vi - V',nums:[0,3,5,4]},{name:'vi - IV - I - V',nums:[5,3,0,4]},{name:'I - ii - V - I',nums:[0,1,4,0]},{name:'I - V - IV - V',nums:[0,4,3,4]}];
+const DIATONIC_TYPES_MAJOR=['Major','Minor','Minor','Major','Major','Minor','Dim'];
+const DIATONIC_NUMERALS_MAJOR=['I','ii','iii','IV','V','vi','vii°'];
+
+const TRIAD_DATA=[
+  {id:'p4p4',label:'E-A-D / A-D-G',strings:['E-A-D','A-D-G'],tuningNote:'Strings tuned in 4ths (P4 – P4)',strIndices:[[0,1,2],[1,2,3]],
+    major:[{inv:'Root position',notes:['R','3','5'],offsets:[0,-1,-3],tip:'Compact shape going back on the neck'},{inv:'1st inversion',notes:['3','5','R'],offsets:[0,-2,-2],tip:'Diagonal shape, two notes on same fret offset'},{inv:'2nd inversion',notes:['5','R','3'],offsets:[0,0,-1],tip:'Tight cluster near same fret'}],
+    minor:[{inv:'Root position',notes:['R','♭3','5'],offsets:[0,-2,-3],tip:'One fret further back for the ♭3'},{inv:'1st inversion',notes:['♭3','5','R'],offsets:[0,-1,-1],tip:'Very compact — two notes at same offset'},{inv:'2nd inversion',notes:['5','R','♭3'],offsets:[0,0,-2],tip:'Root and 5th share a fret line'}]},
+  {id:'p4m3',label:'D-G-B',strings:['D-G-B'],tuningNote:'Crosses the G→B major 3rd gap (P4 – M3)',strIndices:[[2,3,4]],
+    major:[{inv:'Root position',notes:['R','3','5'],offsets:[0,-1,-2],tip:'Staircase stepping back one fret per string'},{inv:'1st inversion',notes:['3','5','R'],offsets:[0,-2,-1],tip:'Wide then narrow — skip a fret then come back'},{inv:'2nd inversion',notes:['5','R','3'],offsets:[0,0,0],tip:'All three notes on the same fret — barre!'}],
+    minor:[{inv:'Root position',notes:['R','♭3','5'],offsets:[0,-2,-2],tip:'Two notes share the same fret offset'},{inv:'1st inversion',notes:['♭3','5','R'],offsets:[0,-1,0],tip:'Step back one, then return to start'},{inv:'2nd inversion',notes:['5','R','♭3'],offsets:[0,0,-1],tip:'Almost a barre — just one note one fret back'}]},
+  {id:'m3p4',label:'G-B-e',strings:['G-B-e'],tuningNote:'Starts from the G→B major 3rd gap (M3 – P4)',strIndices:[[3,4,5]],
+    major:[{inv:'Root position',notes:['R','3','5'],offsets:[0,0,-2],tip:'Root and 3rd share the same fret'},{inv:'1st inversion',notes:['3','5','R'],offsets:[0,-1,-1],tip:'Step back one — 5th and root at same offset'},{inv:'2nd inversion',notes:['5','R','3'],offsets:[0,1,0],tip:'Root reaches forward one fret from 5th'}],
+    minor:[{inv:'Root position',notes:['R','♭3','5'],offsets:[0,-1,-2],tip:'Clean staircase stepping back'},{inv:'1st inversion',notes:['♭3','5','R'],offsets:[0,0,0],tip:'All same fret — barre for minor!'},{inv:'2nd inversion',notes:['5','R','♭3'],offsets:[0,1,-1],tip:'Spread shape — root reaches forward'}]},
+];
+
+const STRING_GROUPS=[{label:'All strings',strings:[0,1,2,3,4,5]},{label:'E-A-D (6-5-4)',strings:[0,1,2]},{label:'A-D-G (5-4-3)',strings:[1,2,3]},{label:'D-G-B (4-3-2)',strings:[2,3,4]},{label:'G-B-e (3-2-1)',strings:[3,4,5]}];
+
+const noteAt=(str,fret)=>(TUNING[str]+fret)%12;
+const noteName=(idx,useFlat)=>useFlat?NOTES_FLAT[idx]:NOTES[idx];
+function noteLabel(idx,naming,useFlat){if(naming==='solfege')return useFlat?SOLFEGE_FLAT[idx]:SOLFEGE[idx];return useFlat?NOTES_FLAT[idx]:NOTES[idx];}
+function getScaleNotes(root,scaleType){const ri=NOTES.indexOf(root);return SCALE_FORMULAS[scaleType].map(i=>(ri+i)%12);}
+function getChordNotes(root,chordType){const ri=NOTES.indexOf(root);return CHORD_INTERVALS[chordType].map(i=>(ri+i)%12);}
+
+function getTriadsFromScale(rootNote,scaleType){
+  const scaleNotes=getScaleNotes(rootNote,scaleType);
+  const triads=[];
+  for(let i=0;i<scaleNotes.length;i++){
+    const r=scaleNotes[i],third=scaleNotes[(i+2)%scaleNotes.length],fifth=scaleNotes[(i+4)%scaleNotes.length];
+    const ti=(third-r+12)%12,fi=(fifth-r+12)%12;
+    let quality='?';
+    if(ti===4&&fi===7)quality='Major';else if(ti===3&&fi===7)quality='Minor';else if(ti===3&&fi===6)quality='Dim';else if(ti===4&&fi===8)quality='Aug';else quality=`(${ti},${fi})`;
+    let numeral='';
+    if(quality==='Major')numeral=['I','II','III','IV','V','VI','VII'][i]||`${i+1}`;
+    else if(quality==='Minor')numeral=['i','ii','iii','iv','v','vi','vii'][i]||`${i+1}`;
+    else if(quality==='Dim')numeral=(['i','ii','iii','iv','v','vi','vii'][i]||`${i+1}`)+'°';
+    else if(quality==='Aug')numeral=(['I','II','III','IV','V','VI','VII'][i]||`${i+1}`)+'+';
+    else numeral=`${i+1}`;
+    triads.push({root:r,third,fifth,quality,degree:i+1,numeral,notes:[r,third,fifth]});
+  }
+  return triads;
+}
+
+function generateVoicings(root,chordType){
+  const ri=NOTES.indexOf(root),shapes=CHORD_SHAPES[chordType]||[],results=[];
+  for(const shape of shapes){const bf=(ri-TUNING[shape.rs]+12)%12;
+    for(const base of[bf,bf+12]){const frets=shape.p.map(p=>p===M?-1:base+p);const played=frets.filter(f=>f>0);const allValid=frets.every(f=>f===-1||(f>=0&&f<=FRETS));const span=played.length>0?Math.max(...played)-Math.min(...played):0;const hasOpen=frets.some(f=>f===0);const minPlayed=played.length>0?Math.min(...played):0;
+      if(allValid&&span<=5&&played.length>=2){const posLabel=(hasOpen&&minPlayed===0)||(played.length===0)?'open':`fret ${minPlayed}`;results.push({name:`${shape.name} (${posLabel})`,frets,base});}}}
+  const seen=new Set();const unique=results.filter(v=>{const k=v.frets.join(',');if(seen.has(k))return false;seen.add(k);return true;});
+  const fingerprint=v=>v.frets.map((f,i)=>f>0?`${i}:${f}`:'').filter(Boolean).join('|');
+  const grouped={};unique.forEach(v=>{const fp=fingerprint(v);if(!grouped[fp])grouped[fp]=[];grouped[fp].push(v);});
+  const deduped=Object.values(grouped).map(group=>group.sort((a,b)=>b.frets.filter(f=>f>=0).length-a.frets.filter(f=>f>=0).length)[0]);
+  const frettedSet=v=>new Set(v.frets.map((f,i)=>f>0?`${i}:${f}`:null).filter(Boolean));
+  const filtered=deduped.filter((v,idx)=>{const vSet=frettedSet(v);if(vSet.size===0)return true;return!deduped.some((other,oidx)=>{if(idx===oidx)return false;const oSet=frettedSet(other);if(oSet.size<=vSet.size)return false;for(const item of vSet){if(!oSet.has(item))return false;}return true;});});
+  return filtered.sort((a,b)=>{const pA=a.frets.filter(f=>f>0),pB=b.frets.filter(f=>f>0);const mA=pA.length?Math.min(...pA):0,mB=pB.length?Math.min(...pB):0;const oA=a.frets.some(f=>f===0)?-1:0,oB=b.frets.some(f=>f===0)?-1:0;return(oA-oB)||(mA-mB);});
+}
+function getDiatonicChords(rootNote){const ri=NOTES.indexOf(rootNote);return SCALE_FORMULAS['Major'].map((interval,i)=>({root:NOTES[(ri+interval)%12],type:DIATONIC_TYPES_MAJOR[i],numeral:DIATONIC_NUMERALS_MAJOR[i]}));}
+
+function NamingControls({naming,setNaming,useFlat,setUseFlat}){
+  return(<div className="flex gap-3 items-center bg-gray-50 rounded-lg px-3 py-2 border border-gray-200">
+    <div className="flex bg-gray-100 rounded-md p-0.5"><button onClick={()=>setNaming('letters')} className={`px-2.5 py-1 text-xs rounded transition-colors ${naming==='letters'?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>C D E</button><button onClick={()=>setNaming('solfege')} className={`px-2.5 py-1 text-xs rounded transition-colors ${naming==='solfege'?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>Do Re Mi</button></div>
+    <div className="w-px h-5 bg-gray-300"/>
+    <div className="flex bg-gray-100 rounded-md p-0.5"><button onClick={()=>setUseFlat(false)} className={`px-2.5 py-1 text-xs rounded transition-colors ${!useFlat?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>♯ Sharps</button><button onClick={()=>setUseFlat(true)} className={`px-2.5 py-1 text-xs rounded transition-colors ${useFlat?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>♭ Flats</button></div>
+  </div>);
+}
+
+const TRIAD_COLORS={root:{fill:'#dc2626',stroke:'#b91c1c'},third:{fill:'#f97316',stroke:'#ea580c'},fifth:{fill:'#2563eb',stroke:'#1d4ed8'},scale:{fill:'#e2e8f0',stroke:'#cbd5e1'}};
+
+function Fretboard({highlights=[],chordVoicing=null,useFlat=false,naming='letters',showScaleGhost=null,ghostStrings=null}){
+  const[tooltip,setTooltip]=useState(null);
+  const fretW=52,strH=28,padL=40,padT=30,nutW=6;
+  const totalW=padL+nutW+FRETS*fretW+20,totalH=padT+5*strH+40;
+  const nl=useCallback(idx=>noteLabel(idx,naming,useFlat),[naming,useFlat]);
+  const ghostMap=useMemo(()=>{if(!showScaleGhost)return{};const allowedStrings=ghostStrings||[0,1,2,3,4,5];const m={};for(const s of allowedStrings)for(let f=0;f<=FRETS;f++){if(showScaleGhost.includes(noteAt(s,f)))m[`${s}-${f}`]=true;}return m;},[showScaleGhost,ghostStrings]);
+  return(
+    <div className="overflow-x-auto border border-gray-200 rounded-lg bg-white">
+      <svg width={totalW} height={totalH} className="min-w-full">
+        {STR_NAMES.map((n,i)=>(<text key={`sn${i}`} x={12} y={padT+i*strH+5} fontSize={12} fill="#666" textAnchor="middle" fontFamily="monospace">{n}</text>))}
+        <rect x={padL} y={padT-strH/2} width={nutW} height={5*strH+strH} rx={2} fill="#333"/>
+        {Array.from({length:FRETS},(_,i)=>(<text key={`fn${i}`} x={padL+nutW+i*fretW+fretW/2} y={padT-strH/2-6} fontSize={10} fill="#999" textAnchor="middle">{i+1}</text>))}
+        {Array.from({length:FRETS},(_,i)=>(<line key={`fl${i}`} x1={padL+nutW+(i+1)*fretW} y1={padT-strH/2} x2={padL+nutW+(i+1)*fretW} y2={padT+5*strH-strH/2+strH} stroke="#ccc" strokeWidth={2}/>))}
+        {Array.from({length:6},(_,i)=>(<line key={`s${i}`} x1={padL} y1={padT+i*strH} x2={padL+nutW+FRETS*fretW} y2={padT+i*strH} stroke="#888" strokeWidth={1.5}/>))}
+        {DOTS.map(f=>(<circle key={`d${f}`} cx={padL+nutW+(f-1)*fretW+fretW/2} cy={padT+5*strH+16} r={4} fill="#ddd"/>))}
+        {DDOTS.map(f=>(<g key={`dd${f}`}><circle cx={padL+nutW+(f-1)*fretW+fretW/2-8} cy={padT+5*strH+16} r={4} fill="#ddd"/><circle cx={padL+nutW+(f-1)*fretW+fretW/2+8} cy={padT+5*strH+16} r={4} fill="#ddd"/></g>))}
+        {showScaleGhost&&Array.from({length:6},(_,s)=>Array.from({length:FRETS+1},(_,f)=>{
+          if(!ghostMap[`${s}-${f}`])return null;if(highlights.some(h=>h.str===s&&h.fret===f))return null;
+          const cx=f===0?padL-8:padL+nutW+(f-1)*fretW+fretW/2,cy=padT+s*strH;
+          return<circle key={`g${s}-${f}`} cx={cx} cy={cy} r={6} fill={TRIAD_COLORS.scale.fill} stroke={TRIAD_COLORS.scale.stroke} strokeWidth={1} opacity={0.7}/>;
+        })).flat()}
+        {chordVoicing&&chordVoicing.frets.map((f,s)=>{if(f===-1)return<text key={`m${s}`} x={padL-8} y={padT+s*strH+5} fontSize={14} fill="#e74c3c" textAnchor="middle" fontWeight="bold">×</text>;if(f===0)return<circle key={`o${s}`} cx={padL-8} cy={padT+s*strH} r={6} fill="none" stroke="#27ae60" strokeWidth={2}/>;return null;})}
+        {highlights.map(h=>{
+          const cx=h.fret===0?padL-8:padL+nutW+(h.fret-1)*fretW+fretW/2,cy=padT+h.str*strH;
+          const colors=h.triadRole?TRIAD_COLORS[h.triadRole]:(h.isRoot?{fill:'#2563eb',stroke:'#1d4ed8'}:{fill:'#60a5fa',stroke:'#3b82f6'});
+          const r=(h.isRoot||h.triadRole==='root')?12:10;
+          return(<g key={`h${h.str}-${h.fret}`} onMouseEnter={()=>setTooltip({x:cx,y:cy-22,text:nl(noteAt(h.str,h.fret)),degree:h.degree||h.roleLabel})} onMouseLeave={()=>setTooltip(null)} style={{cursor:'pointer'}}>
+            <circle cx={cx} cy={cy} r={r} fill={colors.fill} stroke={colors.stroke} strokeWidth={1.5}/>
+            {(h.degree||h.roleLabel)&&<text x={cx} y={cy+4} fontSize={9} fill="white" textAnchor="middle" fontWeight="bold">{h.degree||h.roleLabel}</text>}
+          </g>);
+        })}
+        {chordVoicing&&chordVoicing.frets.map((f,s)=>{if(f<=0)return null;const cx=padL+nutW+(f-1)*fretW+fretW/2,cy=padT+s*strH;const ni=noteAt(s,f),isRoot=ni===chordVoicing.rootIdx;
+          return(<g key={`c${s}`} onMouseEnter={()=>setTooltip({x:cx,y:cy-22,text:nl(ni)})} onMouseLeave={()=>setTooltip(null)} style={{cursor:'pointer'}}><circle cx={cx} cy={cy} r={isRoot?12:10} fill={isRoot?'#dc2626':'#f97316'} stroke={isRoot?'#b91c1c':'#ea580c'} strokeWidth={1.5}/><text x={cx} y={cy+4} fontSize={9} fill="white" textAnchor="middle" fontWeight="bold">{nl(ni)}</text></g>);})}
+        {tooltip&&(<g><rect x={tooltip.x-35} y={tooltip.y-14} width={70} height={20} rx={4} fill="#333" opacity={0.9}/><text x={tooltip.x} y={tooltip.y} fontSize={11} fill="white" textAnchor="middle">{tooltip.text}{tooltip.degree?` (${tooltip.degree})`:''}</text></g>)}
+      </svg>
+    </div>
+  );
+}
+
+function ScaleExplorer(){
+  const[root,setRoot]=useState('C');const[scale,setScale]=useState('Major');const[useFlat,setUseFlat]=useState(false);const[naming,setNaming]=useState('letters');
+  const nl=useCallback(idx=>noteLabel(idx,naming,useFlat),[naming,useFlat]);
+  const highlights=useMemo(()=>{const sn=getScaleNotes(root,scale),result=[];for(let s=0;s<6;s++)for(let f=0;f<=FRETS;f++){const ni=noteAt(s,f);const idx=sn.indexOf(ni);if(idx!==-1)result.push({str:s,fret:f,isRoot:ni===NOTES.indexOf(root),degree:SCALE_DEGREES[scale][idx]});}return result;},[root,scale]);
+  const scaleNoteNames=useMemo(()=>getScaleNotes(root,scale).map(n=>nl(n)),[root,scale,nl]);
+  return(<div className="space-y-4">
+    <div className="flex flex-wrap gap-3 items-end">
+      <div><label className="text-xs text-gray-500 block mb-1">Root</label><select value={root} onChange={e=>setRoot(e.target.value)} className="border rounded px-2 py-1.5 text-sm bg-white">{NOTES.map(n=><option key={n} value={n}>{nl(NOTES.indexOf(n))}</option>)}</select></div>
+      <div><label className="text-xs text-gray-500 block mb-1">Scale</label><select value={scale} onChange={e=>setScale(e.target.value)} className="border rounded px-2 py-1.5 text-sm bg-white">{Object.keys(SCALE_FORMULAS).map(s=><option key={s}>{s}</option>)}</select></div>
+      <div className="ml-auto"><NamingControls naming={naming} setNaming={setNaming} useFlat={useFlat} setUseFlat={setUseFlat}/></div>
+    </div>
+    <div className="bg-blue-50 rounded-lg px-4 py-2 text-sm"><span className="font-semibold text-blue-800">{nl(NOTES.indexOf(root))} {scale}:</span> <span className="text-blue-700">{scaleNoteNames.join(' – ')}</span></div>
+    <Fretboard highlights={highlights} useFlat={useFlat} naming={naming}/>
+    <div className="text-xs text-gray-400 flex gap-4"><span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-blue-600"/> Root</span><span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-blue-400"/> Scale note</span><span>Hover for details</span></div>
+  </div>);
+}
+
+function ChordExplorer(){
+  const[root,setRoot]=useState('C');const[type,setType]=useState('Major');const[voicingIdx,setVoicingIdx]=useState(0);const[useFlat,setUseFlat]=useState(false);const[naming,setNaming]=useState('letters');
+  const nl=useCallback(idx=>noteLabel(idx,naming,useFlat),[naming,useFlat]);
+  const voicings=useMemo(()=>generateVoicings(root,type),[root,type]);
+  const vi=Math.min(voicingIdx,Math.max(voicings.length-1,0));const cur=voicings[vi]||null;
+  const chordVoicing=useMemo(()=>cur?{...cur,rootIdx:NOTES.indexOf(root)}:null,[cur,root]);
+  const chordNoteNames=useMemo(()=>[...new Set(getChordNotes(root,type).map(n=>n%12))].map(n=>nl(n)),[root,type,nl]);
+  return(<div className="space-y-4">
+    <div className="flex flex-wrap gap-3 items-end">
+      <div><label className="text-xs text-gray-500 block mb-1">Root</label><select value={root} onChange={e=>{setRoot(e.target.value);setVoicingIdx(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{NOTES.map(n=><option key={n} value={n}>{nl(NOTES.indexOf(n))}</option>)}</select></div>
+      <div><label className="text-xs text-gray-500 block mb-1">Type</label><select value={type} onChange={e=>{setType(e.target.value);setVoicingIdx(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{Object.keys(CHORD_INTERVALS).map(t=><option key={t}>{t}</option>)}</select></div>
+      <div className="ml-auto"><NamingControls naming={naming} setNaming={setNaming} useFlat={useFlat} setUseFlat={setUseFlat}/></div>
+    </div>
+    <div className="bg-orange-50 rounded-lg px-4 py-2 text-sm"><span className="font-semibold text-orange-800">{nl(NOTES.indexOf(root))} {type}:</span> <span className="text-orange-700">{chordNoteNames.join(' – ')}</span><span className="text-orange-400 ml-2">({voicings.length} voicing{voicings.length!==1?'s':''})</span></div>
+    {voicings.length>0?(<>
+      <div className="flex items-center gap-3">
+        <button onClick={()=>setVoicingIdx(Math.max(0,vi-1))} disabled={vi===0} className={`flex items-center justify-center w-9 h-9 rounded-lg border text-lg transition-colors ${vi===0?'border-gray-200 text-gray-300 cursor-default':'border-gray-300 text-gray-600 hover:bg-orange-50 hover:border-orange-300'}`}>‹</button>
+        <div className="flex-1 text-center"><div className="font-medium text-sm text-gray-800">{voicings[vi].name}</div><div className="text-xs text-gray-400">{vi+1} of {voicings.length}</div></div>
+        <button onClick={()=>setVoicingIdx(Math.min(voicings.length-1,vi+1))} disabled={vi===voicings.length-1} className={`flex items-center justify-center w-9 h-9 rounded-lg border text-lg transition-colors ${vi===voicings.length-1?'border-gray-200 text-gray-300 cursor-default':'border-gray-300 text-gray-600 hover:bg-orange-50 hover:border-orange-300'}`}>›</button>
+      </div>
+      <Fretboard chordVoicing={chordVoicing} useFlat={useFlat} naming={naming}/>
+    </>):(<div className="text-gray-500 text-sm py-8 text-center">No voicings available.</div>)}
+    <div className="text-xs text-gray-400 flex gap-4"><span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-red-600"/> Root</span><span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-orange-500"/> Chord tone</span></div>
+  </div>);
+}
+
+function TriadFretboard(){
+  const[root,setRoot]=useState('C');const[scale,setScale]=useState('Major');const[useFlat,setUseFlat]=useState(false);const[naming,setNaming]=useState('letters');const[selectedTriad,setSelectedTriad]=useState(0);const[showScaleNotes,setShowScaleNotes]=useState(true);const[stringGroupIdx,setStringGroupIdx]=useState(0);
+  const nl=useCallback(idx=>noteLabel(idx,naming,useFlat),[naming,useFlat]);
+  const triads=useMemo(()=>getTriadsFromScale(root,scale),[root,scale]);
+  const scaleNotes=useMemo(()=>getScaleNotes(root,scale),[root,scale]);
+  const triad=triads[Math.min(selectedTriad,triads.length-1)];
+  const activeStrings=STRING_GROUPS[stringGroupIdx].strings;
+  const highlights=useMemo(()=>{if(!triad)return[];const result=[];for(const s of activeStrings)for(let f=0;f<=FRETS;f++){const ni=noteAt(s,f);if(ni===triad.root)result.push({str:s,fret:f,triadRole:'root',roleLabel:'R',isRoot:true});else if(ni===triad.third)result.push({str:s,fret:f,triadRole:'third',roleLabel:'3'});else if(ni===triad.fifth)result.push({str:s,fret:f,triadRole:'fifth',roleLabel:'5'});}return result;},[triad,activeStrings]);
+  return(<div className="space-y-4">
+    <div className="flex flex-wrap gap-3 items-end">
+      <div><label className="text-xs text-gray-500 block mb-1">Root</label><select value={root} onChange={e=>{setRoot(e.target.value);setSelectedTriad(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{NOTES.map(n=><option key={n} value={n}>{nl(NOTES.indexOf(n))}</option>)}</select></div>
+      <div><label className="text-xs text-gray-500 block mb-1">Scale</label><select value={scale} onChange={e=>{setScale(e.target.value);setSelectedTriad(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{Object.keys(SCALE_FORMULAS).map(s=><option key={s}>{s}</option>)}</select></div>
+      <div><label className="text-xs text-gray-500 block mb-1">Strings</label><select value={stringGroupIdx} onChange={e=>setStringGroupIdx(+e.target.value)} className="border rounded px-2 py-1.5 text-sm bg-white">{STRING_GROUPS.map((g,i)=><option key={i} value={i}>{g.label}</option>)}</select></div>
+      <div className="ml-auto"><NamingControls naming={naming} setNaming={setNaming} useFlat={useFlat} setUseFlat={setUseFlat}/></div>
+    </div>
+    <div className="bg-teal-50 rounded-lg p-3">
+      <div className="text-xs text-teal-600 mb-2">Diatonic triads in {nl(NOTES.indexOf(root))} {scale} — click to view on fretboard:</div>
+      <div className="flex flex-wrap gap-2">
+        {triads.map((t,i)=>(<button key={i} onClick={()=>setSelectedTriad(i)} className={`px-4 py-2 rounded-lg border-2 transition-all ${i===selectedTriad?'bg-teal-600 text-white border-teal-600 shadow-md':'bg-white border-teal-200 hover:border-teal-400 text-teal-800'}`}><div className="text-xs opacity-70">{t.numeral}</div><div className="font-semibold text-sm">{nl(t.root)} {t.quality==='Major'?'':t.quality.toLowerCase()}</div></button>))}
+      </div>
+    </div>
+    {triad&&(<div className="bg-teal-50 rounded-lg px-4 py-2 text-sm border border-teal-100"><span className="font-semibold text-teal-800">{nl(triad.root)} {triad.quality} ({triad.numeral}):</span> <span className="text-teal-700">{nl(triad.root)} – {nl(triad.third)} – {nl(triad.fifth)}</span><span className="text-teal-500 ml-2">(R – 3 – 5)</span></div>)}
+    <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none"><input type="checkbox" checked={showScaleNotes} onChange={e=>setShowScaleNotes(e.target.checked)} className="rounded border-gray-300 text-teal-600"/>Show other scale notes (dimmed)</label>
+    <Fretboard highlights={highlights} useFlat={useFlat} naming={naming} showScaleGhost={showScaleNotes?scaleNotes:null} ghostStrings={activeStrings}/>
+    <div className="text-xs text-gray-400 flex flex-wrap gap-4">
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:TRIAD_COLORS.root.fill}}/> Root (R)</span>
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:TRIAD_COLORS.third.fill}}/> 3rd</span>
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:TRIAD_COLORS.fifth.fill}}/> 5th</span>
+      {showScaleNotes&&<span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:TRIAD_COLORS.scale.fill}}/> Other scale notes</span>}
+    </div>
+  </div>);
+}
+
+const NOTE_COLORS={'R':'#dc2626','3':'#f97316','5':'#2563eb','♭3':'#a855f7'};
+const NOTE_BORDER={'R':'#b91c1c','3':'#ea580c','5':'#1d4ed8','♭3':'#7c3aed'};
+
+function TriadDiagram({shape,stringLabels}){
+  const{offsets,notes}=shape;const minOff=Math.min(...offsets),maxOff=Math.max(...offsets);
+  const fretCount=Math.max(maxOff-minOff+2,4),baseRef=-minOff+1;
+  const fretW=60,strH=44,padL=36,padT=28,nutW=4;
+  const totalW=padL+nutW+fretCount*fretW+30,totalH=padT+2*strH+36;
+  const positions=offsets.map((off,i)=>({str:i,fretSlot:baseRef+off,note:notes[i]}));
+  const movementDesc=(fromIdx,toIdx)=>{const df=offsets[toIdx]-offsets[fromIdx];return df>0?`+${df} fret${df>1?'s':''}`:df<0?`${df} fret${Math.abs(df)>1?'s':''}`:'same fret';};
+  return(
+    <svg width={totalW} height={totalH} className="block">
+      {stringLabels.map((n,i)=>(<text key={`sl${i}`} x={14} y={padT+i*strH+5} fontSize={12} fill="#666" textAnchor="middle" fontFamily="monospace">{n}</text>))}
+      <rect x={padL} y={padT-strH/2-2} width={nutW} height={2*strH+strH/2+4} rx={2} fill="#555"/>
+      {Array.from({length:fretCount},(_,i)=>(<text key={`fn${i}`} x={padL+nutW+i*fretW+fretW/2} y={padT-strH/2-8} fontSize={10} fill="#bbb" textAnchor="middle">{i+1}</text>))}
+      {Array.from({length:fretCount},(_,i)=>(<line key={`fl${i}`} x1={padL+nutW+(i+1)*fretW} y1={padT-strH/2-2} x2={padL+nutW+(i+1)*fretW} y2={padT+2*strH+strH/2+2} stroke="#ddd" strokeWidth={1.5}/>))}
+      {Array.from({length:3},(_,i)=>(<line key={`s${i}`} x1={padL} y1={padT+i*strH} x2={padL+nutW+fretCount*fretW} y2={padT+i*strH} stroke="#999" strokeWidth={1.5}/>))}
+      {[0,1].map(fromIdx=>{const toIdx=fromIdx+1,p1=positions[fromIdx],p2=positions[toIdx];const cx1=padL+nutW+(p1.fretSlot-1)*fretW+fretW/2,cy1=padT+p1.str*strH;const cx2=padL+nutW+(p2.fretSlot-1)*fretW+fretW/2,cy2=padT+p2.str*strH;const midX=(cx1+cx2)/2+32,midY=(cy1+cy2)/2;
+        return(<g key={`arrow${fromIdx}`}><line x1={cx1} y1={cy1+14} x2={cx2} y2={cy2-14} stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="4,3" markerEnd="url(#arrowhead)"/><rect x={midX-28} y={midY-9} width={56} height={18} rx={4} fill="#f1f5f9" stroke="#cbd5e1" strokeWidth={1}/><text x={midX} y={midY+4} fontSize={10} fill="#475569" textAnchor="middle" fontWeight="500">{movementDesc(fromIdx,toIdx)}</text></g>);})}
+      <defs><marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#94a3b8"/></marker></defs>
+      {positions.map((p,i)=>{const cx=padL+nutW+(p.fretSlot-1)*fretW+fretW/2,cy=padT+p.str*strH;return(<g key={`n${i}`}><circle cx={cx} cy={cy} r={16} fill={NOTE_COLORS[p.note]||'#888'} stroke={NOTE_BORDER[p.note]||'#666'} strokeWidth={2}/><text x={cx} y={cy+5} fontSize={12} fill="white" textAnchor="middle" fontWeight="bold">{p.note}</text></g>);})}
+    </svg>
+  );
+}
+
+function TriadShapesExplorer(){
+  const[groupIdx,setGroupIdx]=useState(0);const[quality,setQuality]=useState('major');const[invIdx,setInvIdx]=useState(0);
+  const group=TRIAD_DATA[groupIdx],shapes=group[quality],shape=shapes[invIdx],strLabels=group.strings[0].split('-');
+  return(<div className="space-y-5">
+    <div className="flex flex-wrap gap-3 items-end">
+      <div><label className="text-xs text-gray-500 block mb-1">String Group</label><select value={groupIdx} onChange={e=>{setGroupIdx(+e.target.value);setInvIdx(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{TRIAD_DATA.map((g,i)=><option key={i} value={i}>{g.label}</option>)}</select></div>
+      <div><label className="text-xs text-gray-500 block mb-1">Quality</label><div className="flex bg-gray-100 rounded-md p-0.5"><button onClick={()=>{setQuality('major');setInvIdx(0);}} className={`px-3 py-1.5 text-xs rounded ${quality==='major'?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>Major</button><button onClick={()=>{setQuality('minor');setInvIdx(0);}} className={`px-3 py-1.5 text-xs rounded ${quality==='minor'?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>Minor</button></div></div>
+    </div>
+    <div className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">{group.tuningNote}. Applies to: <span className="font-medium text-gray-700">{group.strings.join(' and ')}</span></div>
+    <div className="flex items-center gap-3">
+      <button onClick={()=>setInvIdx(Math.max(0,invIdx-1))} disabled={invIdx===0} className={`flex items-center justify-center w-9 h-9 rounded-lg border text-lg transition-colors ${invIdx===0?'border-gray-200 text-gray-300':'border-gray-300 text-gray-600 hover:bg-teal-50 hover:border-teal-300'}`}>‹</button>
+      <div className="flex-1 text-center"><div className="font-semibold text-sm text-gray-800">{shape.inv}</div><div className="text-xs text-gray-400">Bass note: {shape.notes[0]} • {invIdx+1} of {shapes.length}</div></div>
+      <button onClick={()=>setInvIdx(Math.min(shapes.length-1,invIdx+1))} disabled={invIdx===shapes.length-1} className={`flex items-center justify-center w-9 h-9 rounded-lg border text-lg transition-colors ${invIdx===shapes.length-1?'border-gray-200 text-gray-300':'border-gray-300 text-gray-600 hover:bg-teal-50 hover:border-teal-300'}`}>›</button>
+    </div>
+    <div className="flex justify-center overflow-x-auto"><TriadDiagram shape={shape} stringLabels={strLabels}/></div>
+    <div className="bg-teal-50 rounded-lg px-4 py-2.5 text-sm text-teal-800 border border-teal-100"><span className="font-medium">Pattern tip:</span> {shape.tip}</div>
+    <div className="bg-white border border-gray-200 rounded-lg p-4">
+      <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Movements in this shape</div>
+      <div className="space-y-2">
+        {[0,1].map(i=>{const from=shape.notes[i],to=shape.notes[i+1];const df=shape.offsets[i+1]-shape.offsets[i];const dir=df>0?`forward ${df} fret${df>1?'s':''}`:df<0?`back ${Math.abs(df)} fret${Math.abs(df)>1?'s':''}`:'same fret';
+          return(<div key={i} className="flex items-center gap-2 text-sm"><span className="inline-flex items-center justify-center w-8 h-8 rounded-full text-white text-xs font-bold" style={{background:NOTE_COLORS[from]||'#888'}}>{from}</span><span className="text-gray-400">→</span><span className="inline-flex items-center justify-center w-8 h-8 rounded-full text-white text-xs font-bold" style={{background:NOTE_COLORS[to]||'#888'}}>{to}</span><span className="text-gray-600 ml-1">↓ 1 string, <span className="font-medium">{dir}</span></span></div>);})}
+      </div>
+    </div>
+    <details className="bg-gray-50 rounded-lg border border-gray-200">
+      <summary className="px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer hover:text-gray-900">All movement rules for {group.label} ({quality})</summary>
+      <div className="px-4 pb-3 pt-1 space-y-3">
+        {shapes.map((sh,si)=>(<div key={si}><div className="text-xs font-semibold text-gray-500 mb-1">{sh.inv} ({sh.notes.join(' – ')})</div>
+          {[0,1].map(i=>{const df=sh.offsets[i+1]-sh.offsets[i];const dir=df>0?`forward ${df}`:df<0?`back ${Math.abs(df)}`:'same';return(<div key={i} className="text-xs text-gray-600 ml-2">{sh.notes[i]} → {sh.notes[i+1]}: ↓ 1 string, {dir} fret{Math.abs(df)!==1?'s':''}</div>);})}</div>))}
+      </div>
+    </details>
+    <div className="text-xs text-gray-400 flex flex-wrap gap-4">
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:NOTE_COLORS['R']}}/> Root</span>
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:NOTE_COLORS['3']}}/> 3rd</span>
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:NOTE_COLORS['♭3']}}/> ♭3rd</span>
+      <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full" style={{background:NOTE_COLORS['5']}}/> 5th</span>
+    </div>
+  </div>);
+}
+
+function ProgressionExplorer(){
+  const[key,setKey]=useState('C');const[progIdx,setProgIdx]=useState(0);const[activeChord,setActiveChord]=useState(0);const[useFlat,setUseFlat]=useState(false);const[naming,setNaming]=useState('letters');
+  const nl=useCallback(idx=>noteLabel(idx,naming,useFlat),[naming,useFlat]);
+  const diatonic=useMemo(()=>getDiatonicChords(key),[key]);const prog=PROG_TEMPLATES[progIdx];const chords=prog.nums.map(n=>diatonic[n]);const cur=chords[activeChord];
+  const voicings=useMemo(()=>generateVoicings(cur.root,cur.type),[cur.root,cur.type]);const chordVoicing=voicings[0]?{...voicings[0],rootIdx:NOTES.indexOf(cur.root)}:null;
+  return(<div className="space-y-4">
+    <div className="flex flex-wrap gap-3 items-end">
+      <div><label className="text-xs text-gray-500 block mb-1">Key</label><select value={key} onChange={e=>{setKey(e.target.value);setActiveChord(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{NOTES.map(n=><option key={n} value={n}>{nl(NOTES.indexOf(n))}</option>)}</select></div>
+      <div><label className="text-xs text-gray-500 block mb-1">Progression</label><select value={progIdx} onChange={e=>{setProgIdx(+e.target.value);setActiveChord(0);}} className="border rounded px-2 py-1.5 text-sm bg-white">{PROG_TEMPLATES.map((p,i)=><option key={i} value={i}>{p.name}</option>)}</select></div>
+      <div className="ml-auto"><NamingControls naming={naming} setNaming={setNaming} useFlat={useFlat} setUseFlat={setUseFlat}/></div>
+    </div>
+    <div className="bg-purple-50 rounded-lg p-3">
+      <div className="text-xs text-purple-600 mb-2">Click a chord to see it on the fretboard:</div>
+      <div className="flex flex-wrap gap-2">{chords.map((c,i)=>(<button key={i} onClick={()=>setActiveChord(i)} className={`px-4 py-2 rounded-lg border-2 transition-all ${i===activeChord?'bg-purple-600 text-white border-purple-600 shadow-md':'bg-white border-purple-200 hover:border-purple-400 text-purple-800'}`}><div className="text-xs opacity-70">{diatonic[prog.nums[i]].numeral}</div><div className="font-semibold text-sm">{nl(NOTES.indexOf(c.root))} {c.type==='Major'?'':c.type.toLowerCase()}</div></button>))}</div>
+    </div>
+    <Fretboard chordVoicing={chordVoicing} useFlat={useFlat} naming={naming}/>
+    <div className="bg-gray-50 rounded px-3 py-2 text-xs text-gray-500"><span className="font-medium">Diatonic chords in {nl(NOTES.indexOf(key))} Major:</span> {diatonic.map(d=>`${d.numeral} = ${nl(NOTES.indexOf(d.root))}${d.type==='Major'?'':d.type==='Minor'?'m':'dim'}`).join(', ')}</div>
+  </div>);
+}
+
+function Quiz(){
+  const[mode,setMode]=useState('scale');const[naming,setNaming]=useState('letters');const[useFlat,setUseFlat]=useState(false);const[streak,setStreak]=useState(0);const[bestStreak,setBestStreak]=useState(0);const[question,setQuestion]=useState(null);const[selected,setSelected]=useState([]);const[feedback,setFeedback]=useState({});const[done,setDone]=useState(false);const[revealAnswer,setRevealAnswer]=useState(false);const[reverseOptions,setReverseOptions]=useState([]);const[reverseAnswer,setReverseAnswer]=useState(null);const[reverseFeedback,setReverseFeedback]=useState(null);
+  const nl=useCallback(idx=>noteLabel(idx,naming,useFlat),[naming,useFlat]);
+  const allLabels=useMemo(()=>Array.from({length:12},(_,i)=>nl(i)),[nl]);
+  const generateQuestion=useCallback(m=>{const md=m||mode;setSelected([]);setFeedback({});setDone(false);setRevealAnswer(false);setReverseFeedback(null);setReverseAnswer(null);const rootIdx=Math.floor(Math.random()*12),root=NOTES[rootIdx];
+    if(md==='scale'){const types=Object.keys(SCALE_FORMULAS),st=types[Math.floor(Math.random()*types.length)];setQuestion({type:'scale',root,scaleType:st,answer:getScaleNotes(root,st),total:getScaleNotes(root,st).length});}
+    else if(md==='chord'){const types=Object.keys(CHORD_INTERVALS),ct=types[Math.floor(Math.random()*types.length)];const ans=[...new Set(getChordNotes(root,ct).map(n=>n%12))];setQuestion({type:'chord',root,chordType:ct,answer:ans,total:ans.length});}
+    else{const types=Object.keys(CHORD_INTERVALS),ct=types[Math.floor(Math.random()*types.length)];const notes=[...new Set(getChordNotes(root,ct).map(n=>n%12))];const opts=[{root,type:ct}];while(opts.length<4){const rr=NOTES[Math.floor(Math.random()*12)],rt=types[Math.floor(Math.random()*types.length)];if(!opts.find(o=>o.root===rr&&o.type===rt))opts.push({root:rr,type:rt});}opts.sort(()=>Math.random()-0.5);setReverseOptions(opts);setQuestion({type:'reverse',root,chordType:ct,notes,answer:{root,type:ct}});}
+  },[mode]);
+  const handleNoteClick=noteIdx=>{if(done||!question||question.type==='reverse'||selected.includes(noteIdx))return;const newSel=[...selected,noteIdx];setSelected(newSel);const isCorrect=question.answer.includes(noteIdx);setFeedback(prev=>({...prev,[noteIdx]:isCorrect?'correct':'wrong'}));if(!isCorrect){setDone(true);setStreak(0);setRevealAnswer(true);}else if(newSel.filter(s=>question.answer.includes(s)).length===question.total){setDone(true);const ns=streak+1;setStreak(ns);if(ns>bestStreak)setBestStreak(ns);}};
+  const handleReverseClick=opt=>{if(reverseFeedback)return;const correct=opt.root===question.answer.root&&opt.type===question.answer.type;setReverseAnswer(opt);setReverseFeedback(correct?'correct':'wrong');if(correct){const ns=streak+1;setStreak(ns);if(ns>bestStreak)setBestStreak(ns);}else setStreak(0);};
+  return(<div className="space-y-4">
+    <div className="flex flex-wrap gap-3 items-end">
+      <div><label className="text-xs text-gray-500 block mb-1">Quiz Mode</label><div className="flex bg-gray-100 rounded-md p-0.5">{[['scale','Scale'],['chord','Chord'],['reverse','Name It']].map(([m,l])=>(<button key={m} onClick={()=>{setMode(m);setQuestion(null);setStreak(0);}} className={`px-3 py-1.5 text-xs rounded ${mode===m?'bg-white shadow text-gray-900 font-medium':'text-gray-500'}`}>{l}</button>))}</div></div>
+      <div className="flex gap-3 text-sm items-end pb-1"><span className="text-green-700 font-medium">Streak: {streak}</span><span className="text-gray-500">Best: {bestStreak}</span></div>
+      <div className="ml-auto"><NamingControls naming={naming} setNaming={setNaming} useFlat={useFlat} setUseFlat={setUseFlat}/></div>
+    </div>
+    {!question?(<div className="text-center py-12"><div className="text-gray-500 mb-4 text-sm">{mode==='scale'&&'Name all notes in a scale'}{mode==='chord'&&'Name all notes in a chord'}{mode==='reverse'&&"Given notes, identify the chord"}</div><button onClick={()=>generateQuestion(mode)} className="px-6 py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700">Start Quiz</button></div>
+    ):question.type==='reverse'?(<div className="space-y-4">
+      <div className="bg-indigo-50 rounded-lg p-4 text-center"><div className="text-xs text-indigo-500 mb-1">What chord contains these notes?</div><div className="text-2xl font-bold text-indigo-900">{question.notes.map(n=>nl(n)).join(' – ')}</div></div>
+      <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">{reverseOptions.map((opt,i)=>{const isThis=reverseAnswer&&reverseAnswer.root===opt.root&&reverseAnswer.type===opt.type;const isCorrectOpt=opt.root===question.answer.root&&opt.type===question.answer.type;let cls='bg-white border-gray-300 hover:border-indigo-400';if(reverseFeedback){if(isCorrectOpt)cls='bg-green-100 border-green-500 text-green-800';else if(isThis)cls='bg-red-100 border-red-500 text-red-800';}return(<button key={i} onClick={()=>handleReverseClick(opt)} className={`p-3 rounded-lg border-2 font-medium text-sm transition-all ${cls}`}>{nl(NOTES.indexOf(opt.root))} {opt.type}</button>);})}</div>
+      {reverseFeedback&&(<div className="text-center"><div className={`text-lg font-bold mb-3 ${reverseFeedback==='correct'?'text-green-600':'text-red-600'}`}>{reverseFeedback==='correct'?'✓ Correct!':`✗ It was ${nl(NOTES.indexOf(question.answer.root))} ${question.answer.type}`}</div><button onClick={()=>generateQuestion('reverse')} className="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700">Next Question</button></div>)}
+    </div>):(<div className="space-y-4">
+      <div className="bg-green-50 rounded-lg p-4 text-center"><div className="text-xs text-green-600 mb-1">{question.type==='scale'?`Name the notes (pick ${question.total})`:`Name the notes (pick ${question.total})`}</div><div className="text-2xl font-bold text-green-900">{nl(NOTES.indexOf(question.root))} {question.type==='scale'?question.scaleType:question.chordType}</div></div>
+      <div className="flex flex-wrap justify-center gap-2">{allLabels.map((label,i)=>{const fb=feedback[i];let cls='bg-white border-gray-300 hover:border-green-400 text-gray-800';if(fb==='correct')cls='bg-green-500 border-green-500 text-white';else if(fb==='wrong')cls='bg-red-500 border-red-500 text-white';else if(done&&revealAnswer&&question.answer.includes(i)&&!selected.includes(i))cls='bg-green-100 border-green-400 text-green-800';const disabled=selected.includes(i)||done;return(<button key={i} onClick={()=>handleNoteClick(i)} disabled={disabled} className={`w-14 h-14 rounded-lg border-2 font-semibold text-sm transition-all ${cls} ${disabled?'opacity-80 cursor-default':'cursor-pointer'}`}>{label}</button>);})}</div>
+      {done&&(<div className="text-center"><div className={`text-lg font-bold mb-1 ${revealAnswer?'text-red-600':'text-green-600'}`}>{revealAnswer?'✗ Wrong!':'✓ Perfect!'}</div>{revealAnswer&&<div className="text-sm text-gray-600 mb-3">Answer: {question.answer.map(n=>nl(n)).join(' – ')}</div>}<button onClick={()=>generateQuestion(mode)} className="px-5 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">Next Question</button></div>)}
+    </div>)}
+  </div>);
+}
+
+const TABS=[{id:'scales',label:'Scales',icon:'🎵'},{id:'chords',label:'Chords',icon:'🎸'},{id:'triads',label:'Triads',icon:'🔺'},{id:'triadshapes',label:'Triad Shapes',icon:'📐'},{id:'progressions',label:'Progressions',icon:'🔄'},{id:'quiz',label:'Quiz',icon:'❓'}];
+
+function App(){
+  const[tab,setTab]=useState('scales');
+  return(<div className="max-w-5xl mx-auto p-4 font-sans">
+    <div className="mb-6"><h1 className="text-2xl font-bold text-gray-800">Guitar Learning Studio</h1><p className="text-sm text-gray-500">Scales, chords, triads, progressions & quizzes</p></div>
+    <div className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-6 overflow-x-auto">{TABS.map(t=>(<button key={t.id} onClick={()=>setTab(t.id)} className={`flex-1 px-2 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${tab===t.id?'bg-white shadow text-gray-900':'text-gray-500 hover:text-gray-700'}`}><span className="mr-1">{t.icon}</span>{t.label}</button>))}</div>
+    <div className="bg-white rounded-xl border border-gray-200 p-5">
+      {tab==='scales'&&<ScaleExplorer/>}
+      {tab==='chords'&&<ChordExplorer/>}
+      {tab==='triads'&&<TriadFretboard/>}
+      {tab==='triadshapes'&&<TriadShapesExplorer/>}
+      {tab==='progressions'&&<ProgressionExplorer/>}
+      {tab==='quiz'&&<Quiz/>}
+    </div>
+  </div>);
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
